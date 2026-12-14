@@ -36,6 +36,7 @@ Mutual is all of that in one app. The one rule it's built around is that **nothi
 - **Send files** straight to their Downloads, checked on arrival so a damaged file never shows up
 - **SSH** that only turns on while you're both connected and turns itself back off after
 - **Play RimWorld together** in one click with the SplitColony mod: the screen splits, your friend gets the right half with their own mouse, and you keep yours
+- **Watch together.** A small window that sits on top of your game. Paste a link (YouTube or any site with a video) and when either of you plays, pauses or skips, it happens for both. It finds the video even when the site hides it in a frame, blocks ads, popups and downloads, and **Ctrl+Alt+W** hides it. Nothing gets streamed, you each load the page yourselves and only the play/pause/time goes between you
 - **Reconnects on its own** if the connection drops in the middle of a stream
 - **Keeps itself up to date.** New versions download in the background and get checked against the release, so updating is one click and a few seconds. It never installs anything without you saying yes. It also tells you when your friend is on an older version, with a note you can paste to them
 - **Report a problem** in the menu copies your version and the end of the log so a bug report has what it needs
@@ -79,6 +80,7 @@ The build pins every action to an exact commit and every package to an exact ver
 | **Transport** | Video over UDP with Reed-Solomon parity, so a few lost packets get rebuilt instead of freezing the picture. Falls back to TCP if UDP is blocked |
 | **Security** | Pinned mutual TLS for the link, input and everything else. AES-GCM for the UDP packets, keyed through the TLS link |
 | **Sound** | WASAPI loopback, Opus at about 90 kbit/s |
+| **Watch together** | Edge's WebView2 with a script in every frame. One PC keeps the clock, the other pings it and keeps the fastest answer, so both agree on "now" to a few ms and the video gets nudged (seek, or 5% faster/slower) to match |
 | **Adapts** | Bitrate backs off when the connection fills up and creeps back when it clears. Parity grows with the loss the viewer reports |
 
 Some numbers from testing on one PC:

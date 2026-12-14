@@ -6,7 +6,7 @@ using System.Net.Sockets;
 namespace Mutual.Core;
 
 // what a link is for, the connecting side says right after the handshake
-public enum Channel : byte { Stream = 1, File = 2 }
+public enum Channel : byte { Stream = 1, File = 2, Watch = 3 }
 
 // every link after the request ping comes thru here on the one stream port so one firewall rule
 // covers streaming and files. a link only gets handed over if this pc is waiting for that kind rn

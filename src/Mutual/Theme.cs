@@ -70,7 +70,7 @@ static class Theme
         public const string Settings = "\uE713", More = "\uE712", Screen = "\uE7F4", Send = "\uE724", Terminal = "\uE756", Game = "\uE7FC";
         public const string Check = "\uE73E", Close = "\uE711", Info = "\uE946", Warning = "\uE7BA", Error = "\uE783", Copy = "\uE8C8", Paste = "\uE77F";
         public const string Download = "\uE896", Upload = "\uE898", Window = "\uE737", Box = "\uE8B3", People = "\uE716", Shield = "\uEA18", Update = "\uE777";
-        public const string Down = "\uE70D";
+        public const string Down = "\uE70D", Video = "\uE714";
         public const string Stop = "\uE71A", Mouse = "\uE962", Link = "\uE71B", Search = "\uE721", Folder = "\uE8B7", Dot = "\uE915";
     }
 

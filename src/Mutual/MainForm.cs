@@ -29,7 +29,7 @@ sealed class MainForm : DarkForm
     readonly CancellationTokenSource quit = new();
     readonly ToolStripMenuItem trayStatus = new() { Enabled = false };
     readonly ToolStripMenuItem trayLogin = new("Start with Windows") { CheckOnClick = true };
-    Tile? streamButton, sshButton, sendButton, playButton;
+    Tile? streamButton, sshButton, sendButton, playButton, watchButton;
     bool online, checking = true, quitting;
     readonly bool offline;
 
@@ -50,6 +50,7 @@ sealed class MainForm : DarkForm
         menu.Items.Add("Send file…", null, (_, _) => { ShowMe(); SendFile(); });
         menu.Items.Add("SSH", null, (_, _) => StartSsh());
         menu.Items.Add("Play RimWorld together", null, (_, _) => { ShowMe(); _ = PlayRimWorld(); });
+        menu.Items.Add("Watch together", null, (_, _) => StartWatch());
         menu.Items.Add(new ToolStripSeparator());
         menu.Items.Add(trayLogin);
         menu.Items.Add("Pair with someone new…", null, (_, _) => { ShowMe(); Pair(); });
@@ -120,23 +121,26 @@ sealed class MainForm : DarkForm
         versionBar.AddButton("Copy a note", CopyUpdateNote, ButtonKind.Secondary);
 
         // the four things you can do
-        tiles.Dock = DockStyle.Top; tiles.Height = 76 * 2 + 8 + 12; tiles.Padding = new Padding(16, 0, 16, 12);
-        var grid = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, RowCount = 2, Margin = new Padding(0) };
+        tiles.Dock = DockStyle.Top; tiles.Height = 76 * 3 + 16 + 12; tiles.Padding = new Padding(16, 0, 16, 12);
+        var grid = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, RowCount = 3, Margin = new Padding(0) };
         grid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50)); grid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50));
-        grid.RowStyles.Add(new RowStyle(SizeType.Percent, 50)); grid.RowStyles.Add(new RowStyle(SizeType.Percent, 50));
+        for (int i = 0; i < 3; i++) grid.RowStyles.Add(new RowStyle(SizeType.Percent, 33.3f));
         streamButton = new Tile { Text = "Stream", Subtitle = "Share your screen, a window or a box", Glyph = Theme.Glyph.Screen, Kind = ButtonKind.Primary };
         sendButton = new Tile { Text = "Send a file", Subtitle = "Or drop one on this window", Glyph = Theme.Glyph.Send, GlyphColor = Color.FromArgb(110, 170, 255) };
         playButton = new Tile { Text = "Play RimWorld", Subtitle = "You host, they get the right half", Glyph = Theme.Glyph.Game, GlyphColor = Color.FromArgb(190, 130, 255) };
         sshButton = new Tile { Text = "SSH", Subtitle = "A terminal on their PC, if they say yes", Glyph = Theme.Glyph.Terminal, GlyphColor = Theme.Online };
+        watchButton = new Tile { Text = "Watch together", Subtitle = "Any video, synced, in a window on top of your game", Glyph = Theme.Glyph.Video, GlyphColor = Color.FromArgb(255, 110, 140) };
         streamButton.Click += (_, _) => StartStream();
         sendButton.Click += (_, _) => SendFile();
         playButton.Click += (_, _) => _ = PlayRimWorld();
         sshButton.Click += (_, _) => StartSsh();
-        foreach (var t in new[] { streamButton, sendButton, playButton, sshButton })
+        watchButton.Click += (_, _) => StartWatch();
+        foreach (var t in new[] { streamButton, sendButton, playButton, sshButton, watchButton })
         {
             t.Dock = DockStyle.Fill; t.Margin = new Padding(4);
             grid.Controls.Add(t);
         }
+        grid.SetColumnSpan(watchButton, 2);
         tiles.Controls.Add(grid);
 
         // shown instead of the tiles until youre paired
@@ -730,7 +734,7 @@ sealed class MainForm : DarkForm
         unanswered.Add(now);
         var popup = new RequestPopup(pairing.PeerName, req.Kind is RequestKind.File or RequestKind.Play ? req with { Detail = detail } : req, () => { unanswered.Clear(); Accept(req); },
             // tells them, so they're not left on "waiting for you to accept" for ten minutes
-            () => { if (req.Kind is RequestKind.Stream or RequestKind.File) _ = Ask(new Request(RequestKind.Decline, ((byte)req.Kind).ToString())); });
+            () => { if (req.Kind is RequestKind.Stream or RequestKind.File or RequestKind.Watch) _ = Ask(new Request(RequestKind.Decline, ((byte)req.Kind).ToString())); });
         popup.Show();
     }
 
@@ -743,6 +747,12 @@ sealed class MainForm : DarkForm
             log?.Write(ActivityResult.INFO, "Mutual: " + pairing.PeerName + " said not now to the stream");
             StopSharing();
         }
+        else if ((RequestKind)k == RequestKind.Watch && watchWin != null && watchLink == null)
+        {
+            log?.Write(ActivityResult.INFO, "Mutual: " + pairing.PeerName + " said not now to watching together");
+            watchWait?.Cancel();
+            watchWin.Detach(pairing.PeerName + " said not now");
+        }
         else if ((RequestKind)k == RequestKind.File && offeredFiles.Count > 0)
         {
             var w = offeredFiles[0];
@@ -751,7 +761,7 @@ sealed class MainForm : DarkForm
         }
     }
 
-    static string Asked(RequestKind k) => k switch { RequestKind.Stream => "a stream", RequestKind.File => "a file", RequestKind.Ssh => "SSH", RequestKind.Play => "a game", _ => k.ToString() };
+    static string Asked(RequestKind k) => k switch { RequestKind.Stream => "a stream", RequestKind.File => "a file", RequestKind.Ssh => "SSH", RequestKind.Play => "a game", RequestKind.Watch => "a watch party", _ => k.ToString() };
 
     void Accept(Request req)
     {
@@ -761,6 +771,7 @@ sealed class MainForm : DarkForm
             case RequestKind.Stream: _ = WatchStream(req.Detail); break;
             case RequestKind.File: _ = ReceiveFile(req.Detail); break;
             case RequestKind.Play: _ = PlayRimWorld(askedToHost: true); break;
+            case RequestKind.Watch: StartWatch(answering: true); break;
             default: Prompt.Show(this, req.Kind + " isn't built yet.", "Mutual"); break;
         }
     }
@@ -989,6 +1000,101 @@ sealed class MainForm : DarkForm
             else if (quick == 3) log?.Write(ActivityResult.FAILED, "Mutual: the stream keeps dropping as soon as it starts (" + (lastWhy ?? "no reason") + "), slowing down the retries");
             wait = TimeSpan.FromMinutes(1);
             if (quick >= 3) await Task.Delay(Math.Min(8000, 1000 << Math.Min(quick - 3, 3)));
+        }
+    }
+
+    // watch together
+
+    WatchWindow? watchWin;
+    WatchLink? watchLink;
+    CancellationTokenSource? watchStop;
+    CancellationTokenSource? watchWait;
+    bool watchLooping;
+
+    // opens the watch window here and asks them to open theirs. you can load something and start
+    // watching before they say yes, they jump to wherever you are when they join
+    public void StartWatch(bool answering = false, string? url = null)
+    {
+        if (pairing == null || hub == null) { if (pairing == null) Pair(); return; }
+        var peer = pairing.PeerName;
+        if (watchWin != null)
+        {
+            watchWin.Show(); watchWin.Activate();
+            // they left or never came, so this asks again into the window you already have
+            if (!watchLooping && watchStop != null) { watchWin.Detach("Asked " + peer + " again"); _ = WatchLoop(watchWin, answering, watchStop.Token); }
+            return;
+        }
+        if (!answering && peerVersion != null && peerVersion < WatchLink.Since)
+        {
+            if (Prompt.Show(this, peer + " is on Mutual " + peerVersion + ". Watch together needs 1.5 on both PCs.\n\nCopy a note asking them to update?", "Mutual", MessageBoxButtons.OKCancel, MessageBoxIcon.Information) == DialogResult.OK) CopyUpdateNote();
+            return;
+        }
+        if (!EnsureFirewall()) return;
+        var win = new WatchWindow(peer, url) { Icon = Program.AppIcon };
+        var stop = new CancellationTokenSource();
+        watchWin = win; watchStop = stop;
+        win.Leaving += () =>
+        {
+            stop.Cancel();
+            watchLink?.Leave(); watchLink = null;
+            if (watchWin == win) { watchWin = null; watchStop = null; }
+            log?.Write(ActivityResult.INFO, "Mutual: left watch together");
+        };
+        win.Show();
+        _ = WatchLoop(win, answering, stop.Token);
+    }
+
+    async Task WatchLoop(WatchWindow win, bool answering, CancellationToken ct)
+    {
+        watchLooping = true;
+        // its own token so "not now" ends this ask without closing the window for good
+        using var loop = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        watchWait = loop;
+        try { await WatchLinks(win, answering, loop.Token); }
+        finally { watchLooping = false; if (watchWait == loop) watchWait = null; }
+    }
+
+    async Task WatchLinks(WatchWindow win, bool answering, CancellationToken ct)
+    {
+        var p = pairing!;
+        if (!answering)
+        {
+            log?.Write(ActivityResult.INFO, "Mutual: asked " + p.PeerName + " to watch together");
+            if (!await Ask(new Request(RequestKind.Watch, null))) win.Detach("Couldn't reach " + p.PeerName + "'s Mutual, waiting anyway");
+        }
+        var wait = TimeSpan.FromMinutes(10);
+        for (bool first = true; !ct.IsCancellationRequested; first = false)
+        {
+            System.IO.Stream ssl;
+            try { ssl = await hub!.OpenAsync(Channel.Watch, wait, ct); }
+            catch (Exception e)
+            {
+                if (ct.IsCancellationRequested) return;
+                win.Detach(first ? p.PeerName + " didn't join" : "Lost " + p.PeerName);
+                log?.Write(ActivityResult.INFO, "Mutual: " + (first ? "watch together didn't start (" + Why(e) + ")" : p.PeerName + " didn't come back to watch together (" + Why(e) + ")"));
+                return;
+            }
+            var link = new WatchLink(ssl, p.Role == LinkRole.Server);
+            var ended = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
+            link.Ended += why => ended.TrySetResult(why);
+            watchLink = link;
+            win.Attach(link);
+            log?.Write(ActivityResult.OK, "Mutual: " + (first ? "watching together with " + p.PeerName : p.PeerName + " is back"));
+            string reason;
+            using (ct.Register(() => ended.TrySetResult("closed"))) reason = await ended.Task;
+            if (watchLink == link) watchLink = null;
+            if (ct.IsCancellationRequested) return;
+            link.Dispose();
+            if (link.PeerLeft)
+            {
+                win.Detach(p.PeerName + " left");
+                log?.Write(ActivityResult.INFO, "Mutual: " + p.PeerName + " left watch together");
+                return;
+            }
+            win.Detach("Lost " + p.PeerName + ", reconnecting…");
+            log?.Write(ActivityResult.INFO, "Mutual: lost " + p.PeerName + " in watch together (" + reason + "), waiting up to a minute");
+            wait = TimeSpan.FromMinutes(1);
+            await Task.Delay(500);
         }
     }
 
@@ -1252,6 +1358,12 @@ sealed class MainForm : DarkForm
         paired = pairing != null, online, peerVersion = peerVersion?.ToString(), confirms = hub?.PeerConfirms ?? false,
         sharing = sharing != null, framesSent = sharing?.FramesSent ?? 0, hostTransport = sharing?.Transport,
         watching = Watching != null, presented = Watching?.Presented ?? 0, viewerStats = sharing?.LastStats,
+        watch = watchWin == null ? null : new
+        {
+            linked = watchLink != null, page = watchWin.Page, video = watchWin.VideoState, status = watchWin.Status,
+            cur = Math.Round(watchWin.Cur, 3), drift = Math.Round(watchWin.Drift, 3), popups = watchWin.Popups, adsBlocked = AdBlock.Blocked,
+            want = watchLink == null ? (double?)null : Math.Round(watchLink.State.PositionAt(watchLink.SharedNow), 3), paused = watchLink?.State.Paused,
+        },
     });
 
     // fake states for --snapshot-ui

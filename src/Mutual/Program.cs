@@ -109,6 +109,7 @@ static class Program
                         break;
                     case "send-file": form.SendFile(parts[1]); break;
                     case "play-rimworld": form.PlayRimWorldNow(); break;
+                    case "watch": form.StartWatch(url: parts.Length > 1 ? parts[1] : null); break;
                     case "update-now": _ = form.UpdateNowForTests(); break;
                     case "quit": form.QuitForTests(); break;
                     case "sever-after":

@@ -5,6 +5,16 @@
     <ProjectReference Include="..\Mutual.Stream\Mutual.Stream.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.4370.26" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- watch together: syncscreen's ad blocklist (StevenBlack/hosts, MIT) and the script that runs in every frame -->
+    <EmbeddedResource Include="Watch\blocklist.hosts" LogicalName="blocklist.hosts" />
+    <EmbeddedResource Include="Watch\watch.js" LogicalName="watch.js" />
+  </ItemGroup>
+
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
     <TargetFramework>net8.0-windows10.0.19041.0</TargetFramework>
@@ -12,7 +22,7 @@
     <UseWindowsForms>true</UseWindowsForms>
     <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
     <ApplicationIcon>mutual.ico</ApplicationIcon>
-    <Version>1.4.4</Version>
+    <Version>1.5.0</Version>
     <!-- release shape: one self contained exe, set here so build and publish restore the same packages -->
     <RuntimeIdentifier>win-x64</RuntimeIdentifier>
     <SelfContained>true</SelfContained>

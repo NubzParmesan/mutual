@@ -40,3 +40,7 @@ at https://gitlab.xiph.org/xiph/opus/-/tags/v1.5.2, and all binaries are being
 redistributed to you under the same terms of the general Opus license dictated above.
 === Vortice.Windows 3.8.3 https://github.com/amerkoleci/Vortice.Windows ===
 MIT License, Copyright (c) Amer Koleci and Contributors. See https://github.com/amerkoleci/Vortice.Windows/blob/main/LICENSE
+=== Microsoft.Web.WebView2 1.0.4370.26 https://www.nuget.org/packages/Microsoft.Web.WebView2 ===
+Copyright (C) Microsoft Corporation. BSD-style license, see https://www.nuget.org/packages/Microsoft.Web.WebView2/1.0.4370.26/License
+=== StevenBlack/hosts (the watch window's ad blocklist) https://github.com/StevenBlack/hosts ===
+MIT License, Copyright (c) 2025 Steven Black. See https://github.com/StevenBlack/hosts/blob/master/license.txt

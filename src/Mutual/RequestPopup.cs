@@ -31,6 +31,7 @@ sealed class RequestPopup : Form
         RequestKind.Stream => "wants to stream to you",
         RequestKind.Play => "wants to play together",
         RequestKind.File => "wants to send you a file",
+        RequestKind.Watch => "wants to watch together",
         _ => "wants to connect",
     };
     static string Icon(RequestKind k) => k switch
@@ -39,11 +40,13 @@ sealed class RequestPopup : Form
         RequestKind.Stream => Theme.Glyph.Screen,
         RequestKind.Play => Theme.Glyph.Game,
         RequestKind.File => Theme.Glyph.Download,
+        RequestKind.Watch => Theme.Glyph.Video,
         _ => Theme.Glyph.Link,
     };
     static string? Detail(Request req) => req.Kind switch
     {
         RequestKind.Ssh => "SSH turns on for this session only, and back off when either of you closes it",
+        RequestKind.Watch => "Opens a small window on top of everything. Play, pause and skips happen for both of you",
         _ => string.IsNullOrEmpty(req.Detail) ? null : req.Detail,
     };
 
