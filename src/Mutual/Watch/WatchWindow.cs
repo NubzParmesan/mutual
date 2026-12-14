@@ -15,7 +15,13 @@ sealed class WatchWindow : DarkForm
     readonly string friend;
     readonly WebView2 web = new() { Dock = DockStyle.Fill, DefaultBackgroundColor = Color.Black };
     readonly Panel bar = new() { Dock = DockStyle.Top, Height = 40, Padding = new Padding(8, 5, 6, 5) };
-    readonly Label status = new() { Dock = DockStyle.Left, Width = 200, TextAlign = ContentAlignment.MiddleLeft, ForeColor = Theme.Dim, Font = Theme.Small, UseMnemonic = false, AutoEllipsis = true, Cursor = Cursors.SizeAll, Padding = new Padding(18, 0, 6, 0) };
+    // the strip along the bottom: whats going on, and play/pause/skip that always work, whatever the site's player does
+    readonly Panel strip = new() { Dock = DockStyle.Bottom, Height = 36, Padding = new Padding(8, 3, 6, 3) };
+    readonly Label time = new() { Dock = DockStyle.Right, Width = 104, TextAlign = ContentAlignment.MiddleRight, ForeColor = Theme.Dim, Font = Theme.Small, UseMnemonic = false };
+    readonly Label grip = new() { Dock = DockStyle.Left, Width = 26, TextAlign = ContentAlignment.MiddleCenter, ForeColor = Theme.Faint, Cursor = Cursors.SizeAll, Text = "\uE76F" };
+    readonly FlatButton back, playPause, forward;
+    double duration;
+    readonly Label status = new() { Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleLeft, ForeColor = Theme.Dim, Font = Theme.Small, UseMnemonic = false, AutoEllipsis = true, Cursor = Cursors.SizeAll, Padding = new Padding(18, 0, 6, 0) };
     readonly Field address = new() { Dock = DockStyle.Fill };
     readonly FlatButton go, share, fit, hide, close;
     bool fitVideo;
@@ -30,6 +36,7 @@ sealed class WatchWindow : DarkForm
     string videoState = "";
     DateTime lastReport = DateTime.MinValue, noteUntil = DateTime.MinValue;
     string note = "";
+    DateTime dbgQuietUntil;
 
     public event Action? Leaving;
     // for --report
@@ -65,12 +72,22 @@ sealed class WatchWindow : DarkForm
         hide.Click += (_, _) => Hide();
         fit.Click += (_, _) => { fitVideo = !fitVideo; fit.Kind = fitVideo ? ButtonKind.Primary : ButtonKind.Ghost; Tick(); };
         close.Click += (_, _) => Close();
+        back = new FlatButton { Text = "−10", Kind = ButtonKind.Ghost, Dock = DockStyle.Right, Width = 44, Height = 30, TabStop = false };
+        playPause = new FlatButton { Kind = ButtonKind.Ghost, Glyph = "\uE769", Dock = DockStyle.Right, Width = 36, Height = 30, TabStop = false };
+        forward = new FlatButton { Text = "+10", Kind = ButtonKind.Ghost, Dock = DockStyle.Right, Width = 44, Height = 30, TabStop = false };
+        back.Click += (_, _) => Control(null, -10);
+        forward.Click += (_, _) => Control(null, 10);
+        playPause.Click += (_, _) => Control(link?.State.Paused != true, 0);
+        grip.Font = Theme.Icons(10);
         address.Box.KeyDown += (_, e) => { if (e.KeyCode == Keys.Enter) { e.SuppressKeyPress = true; LoadForBoth(address.Box.Text); } };
         address.Box.PlaceholderText = "Paste a link (YouTube or any site with a video)";
         var tip = new ToolTip();
         tip.SetToolTip(hide, "Hide (Ctrl+Alt+W brings it back)");
         tip.SetToolTip(close, "Leave");
         tip.SetToolTip(fit, "Video only (hides the rest of the page)");
+        tip.SetToolTip(playPause, "Play/pause for both of you");
+        tip.SetToolTip(back, "Back 10 seconds for both of you");
+        tip.SetToolTip(forward, "Forward 10 seconds for both of you");
 
         bar.Controls.Add(address);
         bar.Controls.Add(Gap());
@@ -81,10 +98,16 @@ sealed class WatchWindow : DarkForm
         bar.Controls.Add(fit);
         bar.Controls.Add(hide);
         bar.Controls.Add(close);
-        bar.Controls.Add(status);
+        bar.Controls.Add(grip);
         address.BringToFront();
-        // drag it around by the bar
-        foreach (var c in new Control[] { bar, status })
+        strip.Controls.Add(status);
+        strip.Controls.Add(back);
+        strip.Controls.Add(playPause);
+        strip.Controls.Add(forward);
+        strip.Controls.Add(time);
+        status.BringToFront();
+        // drag it around by the bar, the grip or the strip
+        foreach (var c in new Control[] { bar, grip, strip, status, time })
             c.MouseDown += (_, e) => { if (e.Button == MouseButtons.Left) { ReleaseCapture(); SendMessage(Handle, 0xA1, 2, 0); } };
         status.Paint += (_, e) =>
         {
@@ -95,6 +118,7 @@ sealed class WatchWindow : DarkForm
 
         Controls.Add(web);
         Controls.Add(bar);
+        Controls.Add(strip);
         tick.Tick += (_, _) => Tick();
         AdBlock.Preload();
         Render();
@@ -113,8 +137,9 @@ sealed class WatchWindow : DarkForm
             var args = "--autoplay-policy=no-user-gesture-required";
             // test profiles only: lets a script look inside the page while rehearsing
             if (AppSettings.Profile != null && int.TryParse(Environment.GetEnvironmentVariable("MUTUAL_WATCH_CDP"), out var cdp)) args += " --remote-debugging-port=" + cdp;
-            env = await CoreWebView2Environment.CreateAsync(null, data, new CoreWebView2EnvironmentOptions(args));
+            env = await CoreWebView2Environment.CreateAsync(null, data, new CoreWebView2EnvironmentOptions(args) { AreBrowserExtensionsEnabled = true });
             await web.EnsureCoreWebView2Async(env);
+            await UBlock.Load(web.CoreWebView2.Profile);
         }
         catch (WebView2RuntimeNotFoundException)
         {
@@ -152,7 +177,7 @@ sealed class WatchWindow : DarkForm
         core.FrameNavigationStarting += (_, a) => { if (AdBlock.IsBlocked(a.Uri)) a.Cancel = true; };
         // you clicked to some other video on the site. yours stops following theirs till you share it or go back
         core.SourceChanged += (_, _) => { if (!address.Box.Focused) address.Box.Text = core.Source; offPage = shared.Length > 0 && !SamePage(core.Source, shared); Render(); };
-        core.ContainsFullScreenElementChanged += (_, _) => { fullscreen = core.ContainsFullScreenElement; bar.Visible = !fullscreen; Padding = new Padding(fullscreen ? 0 : Grip / 2); };
+        core.ContainsFullScreenElementChanged += (_, _) => { fullscreen = core.ContainsFullScreenElement; bar.Visible = strip.Visible = !fullscreen; Padding = new Padding(fullscreen ? 0 : Grip / 2); };
         core.WebMessageReceived += (_, a) => OnPage(a.WebMessageAsJson);
         using (var s = typeof(WatchWindow).Assembly.GetManifestResourceStream("watch.js")!)
         using (var r = new StreamReader(s))
@@ -223,6 +248,18 @@ sealed class WatchWindow : DarkForm
         web.Focus();
     }
 
+    // the strip's buttons. paused null = keep it as is
+    void Control(bool? paused, double skip)
+    {
+        if (link == null || offPage || shared.Length == 0) return;
+        var now = link.State;
+        double pos = Math.Max(0, now.PositionAt(link.SharedNow) + skip);
+        if (duration > 1) pos = Math.Min(pos, duration - 0.5);
+        bool p = paused ?? now.Paused;
+        link.Set(shared, p, pos);
+        Note(skip != 0 ? "You skipped to " + Clock(pos) : "You " + (p ? "paused" : "played") + " at " + Clock(pos));
+    }
+
     void Navigate(string url, bool isShared)
     {
         if (core == null) { pending = url; return; }
@@ -277,6 +314,7 @@ sealed class WatchWindow : DarkForm
         bool paused = !on || link!.State.Paused;
         var call = FormattableString.Invariant($"window.__mwTick&&window.__mwTick({(on ? "true" : "false")},{t:0.000},{(paused ? "true" : "false")},{DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()},{(fitVideo ? "true" : "false")})");
         _ = core.ExecuteScriptAsync(call);
+        time.Text = on ? Clock(t) + (duration > 1 ? " / " + Clock(duration) : "") : "";
         if (DateTime.UtcNow - lastReport > TimeSpan.FromSeconds(3) && videoState != "") { videoState = ""; Render(); }
         else if (DateTime.UtcNow > noteUntil && note.Length > 0) { note = ""; Render(); }
     }
@@ -295,8 +333,16 @@ sealed class WatchWindow : DarkForm
                 lastReport = DateTime.UtcNow;
                 if (m.TryGetProperty("cur", out var cu) && cu.TryGetDouble(out var cv)) Cur = cv;
                 Drift = m.TryGetProperty("drift", out var dr) && dr.TryGetDouble(out var dv) ? dv : 0;
+                if (m.TryGetProperty("dur", out var du) && du.TryGetDouble(out var dd) && double.IsFinite(dd) && dd > 1) duration = dd;
                 var st = m.TryGetProperty("state", out var s) ? s.GetString() ?? "" : "";
                 if (st != videoState) { videoState = st; Render(); }
+            }
+            else if (kind == "dbg" && m.TryGetProperty("msg", out var dm) && dm.ValueKind == JsonValueKind.String && DateTime.UtcNow > dbgQuietUntil)
+            {
+                // so "it wont pause" turns into a line in mutual.log saying why. a page could spam these, so a few a second at most
+                var msg = dm.GetString() ?? "";
+                Diag.Write("watch: " + (msg.Length > 120 ? msg[..120] : msg));
+                dbgQuietUntil = DateTime.UtcNow.AddMilliseconds(300);
             }
             else if (kind == "user" && link != null && !offPage && shared.Length > 0)
             {
@@ -307,6 +353,7 @@ sealed class WatchWindow : DarkForm
                 if (now.Paused == paused && Math.Abs(now.PositionAt(link.SharedNow) - cur) < 0.5) return;
                 link.Set(shared, paused, cur);
                 Note("You " + (paused ? "paused" : "played") + " at " + Clock(cur));
+                Diag.Write("watch: page " + (m.TryGetProperty("what", out var w) && w.ValueKind == JsonValueKind.String ? w.GetString() : "?") + " at " + Clock(cur) + ", sent to " + friend);
             }
         }
         catch (JsonException) { }
@@ -339,6 +386,10 @@ sealed class WatchWindow : DarkForm
         status.Text = s;
         status.Invalidate();
         share.Visible = link != null && offPage;
+        bool live = link != null && !offPage && shared.Length > 0;
+        back.Enabled = playPause.Enabled = forward.Enabled = live;
+        playPause.Glyph = link?.State.Paused == false ? "\uE769" : "\uE768";
+        playPause.Invalidate();
         go.Text = link == null ? "Load" : "Load for both";
     }
 

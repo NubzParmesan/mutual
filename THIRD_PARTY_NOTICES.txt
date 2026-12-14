@@ -44,3 +44,6 @@ MIT License, Copyright (c) Amer Koleci and Contributors. See https://github.com/
 Copyright (C) Microsoft Corporation. BSD-style license, see https://www.nuget.org/packages/Microsoft.Web.WebView2/1.0.4370.26/License
 === StevenBlack/hosts (the watch window's ad blocklist) https://github.com/StevenBlack/hosts ===
 MIT License, Copyright (c) 2025 Steven Black. See https://github.com/StevenBlack/hosts/blob/master/license.txt
+=== uBlock Origin Lite 2026.1210.1510 (the watch window's ad blocker) https://github.com/uBlockOrigin/uBOL-home ===
+GPLv3, Copyright (C) Raymond Hill and contributors. Shipped unchanged as the release zip inside Mutual.exe and loaded into the
+watch window as a browser extension, its own LICENSE.txt is inside. Source: https://github.com/gorhill/uBlock (platform/mv3)

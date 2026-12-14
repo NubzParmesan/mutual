@@ -1361,7 +1361,7 @@ sealed class MainForm : DarkForm
         watch = watchWin == null ? null : new
         {
             linked = watchLink != null, page = watchWin.Page, video = watchWin.VideoState, status = watchWin.Status,
-            cur = Math.Round(watchWin.Cur, 3), drift = Math.Round(watchWin.Drift, 3), popups = watchWin.Popups, adsBlocked = AdBlock.Blocked,
+            cur = Math.Round(watchWin.Cur, 3), drift = Math.Round(watchWin.Drift, 3), popups = watchWin.Popups, adsBlocked = AdBlock.Blocked, ublock = UBlock.On, ublockProblem = UBlock.Problem,
             want = watchLink == null ? (double?)null : Math.Round(watchLink.State.PositionAt(watchLink.SharedNow), 3), paused = watchLink?.State.Paused,
         },
     });

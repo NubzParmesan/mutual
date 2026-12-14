@@ -13,6 +13,8 @@
     <!-- watch together: syncscreen's ad blocklist (StevenBlack/hosts, MIT) and the script that runs in every frame -->
     <EmbeddedResource Include="Watch\blocklist.hosts" LogicalName="blocklist.hosts" />
     <EmbeddedResource Include="Watch\watch.js" LogicalName="watch.js" />
+    <!-- uBlock Origin Lite (GPLv3, https://github.com/uBlockOrigin/uBOL-home), the chromium zip from its release, unpacked on first use -->
+    <EmbeddedResource Include="Watch\ubol.zip" LogicalName="ubol.zip" />
   </ItemGroup>
 
   <PropertyGroup>
@@ -22,7 +24,7 @@
     <UseWindowsForms>true</UseWindowsForms>
     <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
     <ApplicationIcon>mutual.ico</ApplicationIcon>
-    <Version>1.5.0</Version>
+    <Version>1.5.1</Version>
     <!-- release shape: one self contained exe, set here so build and publish restore the same packages -->
     <RuntimeIdentifier>win-x64</RuntimeIdentifier>
     <SelfContained>true</SelfContained>

@@ -6,11 +6,17 @@ if (!window.__mw) {
     window.__mw = true;
     var MIN_AREA = 200 * 100;
     var isTop = window === window.top;
-    var lastInput = -1e9;
-
-    function mark() { lastInput = performance.now(); }
-    document.addEventListener('pointerdown', mark, true);
-    document.addEventListener('keydown', mark, true);
+    var loadedAt = Date.now();
+    // last click or key anywhere on the page. sites put the player's buttons (or a click catcher) in a
+    // different frame than the video, so every frame says it got input and the top hands it back down
+    var lastInput = -1e9, pageInput = -1e9, sentInput = 0;
+    function mark() {
+      lastInput = Date.now();
+      if (isTop) pageInput = lastInput;
+      else if (lastInput - sentInput > 200) { sentInput = lastInput; up({ k: 'input' }); }
+    }
+    ['pointerdown', 'mousedown', 'touchstart', 'keydown'].forEach(function (t) { document.addEventListener(t, mark, true); });
+    function recentInput() { return Date.now() - Math.max(lastInput, pageInput) < 2000; }
 
     function area(el) { return el ? el.clientWidth * el.clientHeight : 0; }
 
@@ -90,15 +96,17 @@ if (!window.__mw) {
     window.addEventListener('message', function (e) {
       var d = e.data;
       if (!d || d.__mw !== 1) return;
-      if (e.source === window.parent && !isTop && d.k === 'tick') { apply(d); down(d); return; }
+      if (e.source === window.parent && !isTop && d.k === 'tick') { if (d.inp) pageInput = d.inp; apply(d); down(d); return; }
       var f = frameFor(e.source);
       if (!f) return;
       if (d.k === 'video') { videoFrame = f; videoFrameAt = Date.now(); if (!isTop) up({ k: 'video' }); }
-      else if (d.k === 'rep' || d.k === 'user') up(d);
+      else if (d.k === 'input') { if (isTop) pageInput = Date.now(); else up({ k: 'input' }); }
+      else if (d.k === 'rep' || d.k === 'user' || d.k === 'dbg') up(d);
     });
 
     // you did something to the video yourself (not us syncing it), so your friend should get it too.
-    // needs a click or key in the last 1.5 s so autoplay on page load doesnt count
+    // a pause always counts (autoplay never pauses anything). play and seek need a click or key somewhere
+    // on the page in the last 2 s, so autoplay and "pick up where you left off" dont count.
     // a seek can take a while to land, play and pause fire right away
     function ours(v, what) {
       return performance.now() - (v['__mw' + what] || -1e9) < (what === 'Seek' ? 3000 : 500);
@@ -110,11 +118,20 @@ if (!window.__mw) {
       if (e.type === 'pause' && ours(v, 'Pause')) return;
       if (e.type === 'play' && ours(v, 'Play')) return;
       if (e.type === 'seeked' && ours(v, 'Seek')) return;
-      if (performance.now() - lastInput > 1500) return;
       var mp = document.getElementById('movie_player');
       if (mp && mp.classList.contains('ad-showing')) return;
-      up({ k: 'user', cur: v.currentTime, paused: v.paused, what: e.type });
+      if (e.type === 'pause') {
+        if (v.ended || Date.now() - loadedAt < 2000) return note('pause ignored: ' + (v.ended ? 'ended' : 'page just loaded'));
+        return up({ k: 'user', cur: v.currentTime, paused: true, what: 'pause' });
+      }
+      if (recentInput()) return up({ k: 'user', cur: v.currentTime, paused: v.paused, what: e.type });
+      // the click might have been in another frame and the word hasnt come down yet
+      setTimeout(function () {
+        if (recentInput()) up({ k: 'user', cur: v.currentTime, paused: v.paused, what: e.type });
+        else note(e.type + ' ignored: no click or key');
+      }, 400);
     }
+    function note(msg) { up({ k: 'dbg', msg: msg }); }
     document.addEventListener('play', onMedia, true);
     document.addEventListener('pause', onMedia, true);
     document.addEventListener('seeked', onMedia, true);
@@ -201,7 +218,7 @@ if (!window.__mw) {
 
     // the app calls this on the top frame 4 times a second
     window.__mwTick = function (on, t, paused, sent, fitOn) {
-      var d = { k: 'tick', on: on, t: t, paused: paused, sent: sent, fit: fitOn };
+      var d = { k: 'tick', on: on, t: t, paused: paused, sent: sent, fit: fitOn, inp: pageInput };
       apply(d);
       down(d);
     };
